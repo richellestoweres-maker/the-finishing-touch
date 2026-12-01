@@ -58,6 +58,7 @@ const CSS = `
 .tabbtn[data-tab="messages"]::before{content:"✉"}
 .tabbtn[data-count]::after{content:attr(data-count);display:inline-block;min-width:18px;padding:1px 6px;margin-left:6px;border-radius:999px;background:#7d4f59;color:#fff;font-size:11px;font-weight:700;line-height:16px;text-align:center}
 #panel-messages{text-align:left}
+html[data-ft-tab="messages"] .bar,body:has(#panel-messages.active) .bar{display:none !important}
 #panel-messages .mx{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
 #panel-messages .mx-col{background:#fffdfb;border:1px solid var(--portal-line,#e2d4c0);border-radius:18px;overflow:hidden}
 #panel-messages .mx-filters{display:flex;gap:6px;flex-wrap:wrap;padding:12px 12px 10px;border-bottom:1px solid var(--portal-line,#e2d4c0)}
