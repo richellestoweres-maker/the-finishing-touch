@@ -183,6 +183,15 @@ const button = (href, label) =>
   `<p style="margin:22px 0;text-align:center;"><a href="${href}" style="display:inline-block;background:#2f2926;color:#fff;text-decoration:none;font-weight:700;padding:13px 26px;border-radius:999px;">${esc(label)}</a></p>`;
 const signoff = () => p(`Warmly,<br>Richelle<br>Owner, The Finishing Touch<br>${PHONE_LINE}<br><a href="mailto:${BIZ_EMAIL}" style="color:#2b2622;">${BIZ_EMAIL}</a>`);
 
+/**
+ * A plain branded email for other parts of Ivy, such as calendar answers.
+ * Each line is already safe HTML; a line that is a list goes in as it is.
+ */
+export async function sendClientEmail(to, subject, lines, meta = {}) {
+  const inner = lines.map((l) => (/^\s*<(ul|ol|table)/i.test(l) ? l : p(l))).join("") + signoff();
+  return email(to, subject, inner, meta);
+}
+
 async function email(to, subject, inner, meta = {}) {
   if (!to) return false;
   await db.collection("mail").add({
