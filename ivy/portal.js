@@ -6,7 +6,7 @@
 //
 //   GET  /portal/profile        their saved details
 //   POST /portal/profile        save their details
-//   GET  /portal/messages       their conversation with Ivy
+//   GET  /portal/messages       their conversation with Ivy (clients and contractors)
 //   POST /portal/messages       send Ivy a message from the portal
 //   GET  /portal/invoices       their Square invoices
 //   POST /portal/request-alert  tell Richelle a scheduling request just came in
@@ -252,7 +252,11 @@ export function registerPortal(app, { notifyOwner }) {
       const d = await userDoc(uid);
       key = conversationKeyFor(uid, d);
       name = (d.profile && d.profile.fullName) || d.fullName || d.displayName || "";
-      const person = { kind: "client", key, uid, name, email };
+      // Contractors use the same Messages screen from their own portal, and
+      // Ivy talks to them as crew rather than as a client.
+      const role = String(d.role || "client").toLowerCase();
+      const kind = ["contractor", "team_lead"].includes(role) ? "contractor" : "client";
+      const person = { kind, key, uid, name, email };
 
       const [knowledge, history, openThreads] = await Promise.all([
         getKnowledge(), recentMessages(key, 16), listOpenThreads(key)

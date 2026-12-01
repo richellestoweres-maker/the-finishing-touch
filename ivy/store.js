@@ -309,6 +309,7 @@ export async function appendMessage(key, { direction, channel, body, from, meta,
       lastMessageAt: FieldValue.serverTimestamp(),
       lastDirection: direction,
       lastChannel: channel,
+      lastBody: String(body || "").slice(0, 160),
       messageCount: FieldValue.increment(1)
     },
     { merge: true }

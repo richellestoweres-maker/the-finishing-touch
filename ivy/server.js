@@ -22,6 +22,9 @@
 //                           (needs TASK_KEY). See pipeline.js.
 //   /quote/*, /pipeline/*   the client's quote page and the sub's schedule
 //                           buttons, plus a poke the website sends
+//   /inbox/*                the dashboard's Messages tab: every conversation,
+//                           Richelle's own replies and Ivy's waiting drafts
+//                           (needs a signed in owner account)
 //   /portal/*               the client dashboard: profile, messages with Ivy,
 //                           invoices and scheduling request alerts (needs the
 //                           client's own Firebase sign in)
@@ -60,6 +63,7 @@ import { runBriefing } from "./briefing.js";
 import { consentUrl, finishConnect, googleConfigured, googleCheck } from "./google.js";
 import { squareCheck } from "./square.js";
 import { registerPortal, signedInUser } from "./portal.js";
+import { registerInbox } from "./inbox.js";
 import { registerPipeline, handleMarkupCommand, handleInvoiceCommand } from "./pipeline.js";
 import { db, FieldValue } from "./store.js";
 import {
@@ -1324,6 +1328,7 @@ app.get("/google/callback", async (req, res) => {
    ================================================================== */
 
 registerPortal(app, { notifyOwner });
+registerInbox(app, { signedInOwner, sendDraft, origins: DASHBOARD_ORIGINS });
 registerPipeline(app, { notifyOwner, taskKey: TASK_KEY, signedInUser, signedInOwner });
 
 /* ==================================================================
