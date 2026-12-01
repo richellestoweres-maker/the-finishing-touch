@@ -7,6 +7,13 @@
   if (window.__ftAppShell) return;
   window.__ftAppShell = true;
 
+  /* Installable as a phone app: register the background helper. */
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("/sw.js").catch(function () {});
+    });
+  }
+
   var PAGE = /contractor-dashboard/.test(location.pathname) ? "contractor"
     : /client-dashboard/.test(location.pathname) ? "client"
     : /admin-dashboard/.test(location.pathname) ? "admin" : "";

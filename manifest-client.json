@@ -1,0 +1,32 @@
+{
+  "id": "/client-dashboard.html",
+  "name": "The Finishing Touch",
+  "short_name": "Finishing Touch",
+  "description": "Book, message and pay The Finishing Touch.",
+  "start_url": "/client-dashboard.html?app=1",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f2e8",
+  "theme_color": "#f8f2e8",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
