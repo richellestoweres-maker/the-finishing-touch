@@ -76,6 +76,7 @@ async function ivy(path, body) {
 
 const CSS = `
 #ftCal{text-align:left;display:flex;flex-direction:column;gap:16px;margin-bottom:18px}
+html[data-ft-tab="calendar"] .bar,body:has(#panel-calendar.active) .bar{display:none !important}
 #ftCal .cal-card{background:#fffdfb;border:1px solid var(--portal-line,#e2d4c0);border-radius:18px;padding:16px 18px}
 #ftCal h3{font-family:"Playfair Display",serif;font-size:1.15rem;margin:0 0 10px;color:var(--portal-ink,#2b1a10)}
 #ftCal .rq{border:1px solid #eadfd2;border-radius:14px;padding:12px 14px;margin-top:10px;background:#fff}
@@ -106,7 +107,7 @@ const CSS = `
 #ftCal .day.closed{background:repeating-linear-gradient(45deg,#f5efe6,#f5efe6 8px,#efe7dc 8px,#efe7dc 16px)}
 #ftCal .day-h{display:flex;justify-content:space-between;align-items:baseline;padding:9px 10px 6px;border-bottom:1px solid #eadfd2}
 #ftCal .day-h strong{font-size:13.5px;color:var(--portal-ink,#2b1a10)}
-#ftCal .day-x{font:inherit;font-size:11px;background:none;border:0;color:#8c7564;text-decoration:underline;cursor:pointer;padding:0}
+#ftCal .day-x{font:inherit;font-size:11px;background:none;border:0;color:#8c7564;text-decoration:underline;cursor:pointer;padding:0 10px 8px;margin-top:auto;align-self:flex-start}
 #ftCal .day-b{padding:8px;display:flex;flex-direction:column;gap:6px}
 #ftCal .ev{border-radius:10px;padding:6px 8px;font-size:12.5px;line-height:1.35;background:#fff;border:1px solid #eadfd2}
 #ftCal .ev .t{font-weight:700}
@@ -309,9 +310,9 @@ function renderWeek() {
       reqs.map((r) => `<div class="ev req"><div class="t">Requested: ${esc(shortName(r.client) || r.client)}</div><div class="s">${esc(r.service)}${r.preferredWindow && r.preferredWindow !== "specific" ? ` · ${esc(winLabel(r.preferredWindow))}` : ""}</div></div>`).join("");
     return `<div class="day${d === today ? " today" : ""}${isClosed ? " closed" : ""}">
       <div class="day-h"><strong>${esc(fmt(d, { weekday: "short", month: "short", day: "numeric" }))}</strong>
-        ${isClosed ? `<span class="closed-tag">Closed</span>` : ""}
-        <button class="day-x" type="button" data-close="${d}" data-to="${isClosed ? "0" : "1"}">${isClosed ? "Reopen" : "Close day"}</button></div>
-      <div class="day-b">${body || ""}</div></div>`;
+        ${isClosed ? `<span class="closed-tag">Closed</span>` : ""}</div>
+      <div class="day-b">${body || ""}</div>
+      <button class="day-x" type="button" data-close="${d}" data-to="${isClosed ? "0" : "1"}">${isClosed ? "Reopen" : "Close day"}</button></div>`;
   }).join("")}</div>`;
 }
 
@@ -393,6 +394,10 @@ function mount() {
       <div id="calBody"><div class="empty">Loading…</div></div>
     </div>`;
   panel.insertBefore(root, panel.firstChild);
+  // Other add-ons on this tab draw after this one; keep the calendar on top.
+  new MutationObserver(() => {
+    if (panel.firstElementChild !== root) panel.insertBefore(root, panel.firstChild);
+  }).observe(panel, { childList: true });
 
   root.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
     const n = Number(b.dataset.step);
