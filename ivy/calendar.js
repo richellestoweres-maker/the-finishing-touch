@@ -265,7 +265,12 @@ export function registerCalendar(app, { signedInOwner, signedInUser, origins, no
       // Square appointments
       if (squareConfigured()) {
         try {
-          const list = await bookingsBetween(chicagoMidnightIso(from), chicagoMidnightIso(addDays(to, 1)));
+          // Square takes at most 31 days per request, so a month is asked for in pieces.
+          const list = [];
+          for (let start = from; start <= to; start = addDays(start, 28)) {
+            const end = addDays(start, 28) > addDays(to, 1) ? addDays(to, 1) : addDays(start, 28);
+            list.push(...await bookingsBetween(chicagoMidnightIso(start), chicagoMidnightIso(end)));
+          }
           for (const b of list) {
             const t = chicagoParts(b.start);
             out.items.push({
