@@ -1,7 +1,8 @@
 /* The Finishing Touch: shared portal layout for the admin, contractor and client portals.
    Computers get a left sidebar and a portal header. Phones (820px wide or less) get
    the wordmark up top and tabs along the bottom, ready to wrap as an app.
-   It drives each page's own menu buttons, so no page logic changes. */
+   It drives each page's own menu buttons, so no page logic changes.
+   A menu button with a data-count attribute shows that number as a badge. */
 (function () {
   if (window.__ftAppShell) return;
   window.__ftAppShell = true;
@@ -45,11 +46,13 @@
         { key: "all", label: "Jobs", icon: "stack" }
       ],
       more: true,
+      moreFirst: ["messages"],
       actions: ".topbar .row a",
       /* The admin sections have no titles of their own, so the layout adds one. */
       titles: {
         today: ["Today", "Operations overview for {date}."],
         intake: ["Intake Inbox", "Review new service requests, add notes, and move them to jobs."],
+        messages: ["Messages", "Clients and crew, texts and portal, in one place."],
         open: ["Job Inbox", "Work queue for jobs already created. Review, assign, and move jobs toward scheduling."],
         all: ["All Jobs", "Every job, newest first."],
         workflow: ["Job Workflow", ""],
@@ -78,7 +81,7 @@
         { key: "schedule", label: "Schedule", icon: "calendar" }
       ],
       more: true,
-      moreFirst: ["quotes"],
+      moreFirst: ["messages", "quotes"],
       actions: ".rail-footer > a",
       ready: function () { return !!document.querySelector("#appScreen.active"); }
     },
@@ -147,6 +150,10 @@
     "#ftSide nav button{all:unset;box-sizing:border-box;display:block;padding:12px 18px;border-radius:8px;border-left:3px solid transparent;font:400 17px/1.2 " + SANS + ";color:" + INK + ";cursor:pointer}",
     "#ftSide nav button:hover{background:#efe5d7}",
     "#ftSide nav button.on{background:#efe3d2;border-left-color:" + INK + ";font-weight:700}",
+    ".ft-count{display:inline-block;min-width:18px;padding:1px 6px;margin-left:8px;border-radius:999px;background:#7d4f59;color:#fff;font:700 11px/16px " + SANS + ";text-align:center;vertical-align:middle}",
+    ".ft-row .ft-count{flex:none;margin:0}",
+    "#ftTabBar button{position:relative}",
+    "#ftTabBar .ft-tdot{position:absolute;top:6px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:#7d4f59}",
     "#ftSide .ft-foot{border-top:1px solid " + GOLD + ";padding-top:16px;margin-top:20px}",
     "#ftSide .ft-foot button{all:unset;cursor:pointer;font:400 17px/1.2 " + SANS + ";color:" + INK + ";padding:6px 4px}",
     "html.ft-app #ftAppBar{display:block;padding:26px 48px 0;max-width:1240px}",
@@ -306,8 +313,15 @@
     sync();
   }
 
-  function rowHtml(attr, icon, text, on) {
-    return '<button type="button" class="ft-row' + (on ? " on" : "") + '" ' + attr + ">" + svg(icon, 22) + "<span>" + escapeHtml(text) + "</span>" + svg("chevron", 18) + "</button>";
+  function countOf(b) {
+    var n = b && b.getAttribute ? parseInt(b.getAttribute("data-count") || "", 10) : 0;
+    return n > 0 ? n : 0;
+  }
+
+  function badge(n) { return n ? '<span class="ft-count">' + n + "</span>" : ""; }
+
+  function rowHtml(attr, icon, text, on, count) {
+    return '<button type="button" class="ft-row' + (on ? " on" : "") + '" ' + attr + ">" + svg(icon, 22) + "<span>" + escapeHtml(text) + "</span>" + badge(count) + svg("chevron", 18) + "</button>";
   }
 
   function actionRows(acts, all) {
@@ -342,7 +356,7 @@
     var html = "";
     rest.forEach(function (b) {
       var k = keyOf(b);
-      html += rowHtml('data-key="' + k + '"', "dot", clean(b.textContent), k === current);
+      html += rowHtml('data-key="' + k + '"', "dot", clean(b.textContent), k === current, countOf(b));
     });
     var acts = Array.prototype.slice.call(document.querySelectorAll(CONFIG.actions));
     if (acts.length) html += '<div class="ft-sec">Account</div>' + actionRows(acts);
@@ -402,15 +416,25 @@
       }
     }
     var list = items();
-    var sig = list.map(function (b) { return keyOf(b) + ":" + clean(b.textContent); }).join("|");
+    var sig = list.map(function (b) { return keyOf(b) + ":" + clean(b.textContent) + ":" + countOf(b); }).join("|");
     var nav = side.querySelector("nav");
     if (sig !== lastNav) {
       lastNav = sig;
       nav.innerHTML = list.map(function (b) {
-        return '<button type="button" data-key="' + keyOf(b) + '">' + escapeHtml(clean(b.textContent)) + "</button>";
+        return '<button type="button" data-key="' + keyOf(b) + '">' + escapeHtml(clean(b.textContent)) + badge(countOf(b)) + "</button>";
       }).join("");
       nav.querySelectorAll("button").forEach(function (el) {
         el.addEventListener("click", function () { go(el.dataset.key); });
+      });
+      // A dot on the phone tab bar when something behind it has a count.
+      var inBarKeys = CONFIG.primary.map(function (p) { return p.key; });
+      var hiddenCount = list.some(function (b) { return inBarKeys.indexOf(keyOf(b)) < 0 && countOf(b); });
+      tabs.querySelectorAll("button").forEach(function (tb) {
+        var src = tb.dataset.key === "__more" ? null : find(tb.dataset.key);
+        var show = tb.dataset.key === "__more" ? hiddenCount : !!countOf(src);
+        var dot = tb.querySelector(".ft-tdot");
+        if (show && !dot) { dot = document.createElement("span"); dot.className = "ft-tdot"; tb.appendChild(dot); }
+        if (!show && dot) dot.remove();
       });
     }
     nav.querySelectorAll("button").forEach(function (el) { el.classList.toggle("on", el.dataset.key === key); });
@@ -424,7 +448,7 @@
       if (queued) return;
       queued = true;
       requestAnimationFrame(function () { queued = false; sync(); });
-    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-count"] });
     sync();
   }
 
