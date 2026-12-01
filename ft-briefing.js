@@ -4,13 +4,26 @@
 // Shows the latest morning briefing Ivy wrote (Firestore settings/briefing),
 // live, so it updates the moment Ivy finishes a new one. The Refresh button
 // asks Ivy to build a fresh one right now.
+//
+// Each "Needs you today" item has a Done button. Done items are saved to
+// settings/briefingCleared, and Ivy reads that list every time she writes a
+// briefing, so a cleared item does not come back.
 
 import { db, auth } from "./ft-firebase.js";
-import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js";
+import { doc, onSnapshot, setDoc, updateDoc, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js";
 
 const IVY_URL = "https://ivy-591177706994.us-central1.run.app";
 const root = document.getElementById("briefingRoot");
+const BRIEF_DOC = () => doc(db, "settings", "briefing");
+const CLEARED_DOC = () => doc(db, "settings", "briefingCleared");
+
+let latest = null;          // the briefing as Ivy saved it
+let cleared = [];           // items Richelle marked done
+let statusNote = "";        // message shown under the headline
+let undoItem = null;        // the last item cleared, for Undo
+
+const keyOf = (t) => String(t?.title || "").trim().toLowerCase();
 
 const css = `
 #briefingRoot{display:flex;flex-direction:column;gap:16px;max-width:860px;text-align:left}
@@ -25,6 +38,12 @@ const css = `
 #briefingRoot .bf-title{font-weight:600}
 #briefingRoot .bf-why{color:var(--portal-muted);font-size:.93rem}
 #briefingRoot .bf-where{display:inline-block;margin-top:3px;font-size:.78rem;padding:2px 9px;border-radius:999px;background:var(--portal-blush-soft);border:1px solid var(--portal-line);color:var(--portal-ink)}
+#briefingRoot .bf-item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+#briefingRoot .bf-item-body{flex:1;min-width:0}
+#briefingRoot .bf-done{flex:none;font:inherit;font-size:.8rem;padding:5px 12px;border-radius:999px;border:1px solid var(--portal-line);background:#fffdfb;color:var(--portal-ink);cursor:pointer}
+#briefingRoot .bf-done:hover{background:var(--portal-blush-soft)}
+#briefingRoot .bf-done:disabled{opacity:.5;cursor:default}
+#briefingRoot .bf-undo{background:none;border:0;padding:0;margin-left:6px;font:inherit;color:var(--portal-ink);text-decoration:underline;cursor:pointer}
 #briefingRoot .bf-sched{display:grid;grid-template-columns:90px 1fr;gap:6px 14px;padding-left:4px}
 #briefingRoot .bf-time{font-weight:600;color:var(--portal-ink)}
 #briefingRoot .bf-src{display:flex;flex-wrap:wrap;gap:8px;padding-left:4px}
@@ -66,9 +85,14 @@ function render(b) {
     return;
   }
 
-  const top = (b.top || []).length
-    ? `<ol>${b.top.map((t) => `<li><div class="bf-title">${esc(t.title)}</div>
-        <div class="bf-why">${esc(t.why)}</div>${t.where ? `<span class="bf-where">${esc(t.where)}</span>` : ""}</li>`).join("")}</ol>`
+  // Hide anything already marked done, even if the briefing still lists it.
+  const weekAgo = Date.now() - 7 * 86400000;
+  const done = new Set(cleared.filter((c) => Date.parse(c.clearedAt) > weekAgo).map(keyOf));
+  const items = (b.top || []).filter((t) => !done.has(keyOf(t)));
+  const top = items.length
+    ? `<ol>${items.map((t) => `<li><div class="bf-item"><div class="bf-item-body"><div class="bf-title">${esc(t.title)}</div>
+        <div class="bf-why">${esc(t.why)}</div>${t.where ? `<span class="bf-where">${esc(t.where)}</span>` : ""}</div>
+        <button class="bf-done" type="button" data-done="${esc(t.title)}">Done</button></div></li>`).join("")}</ol>`
     : `<div class="bf-empty">Nothing needs you right now.</div>`;
 
   const sched = (b.schedule || []).length
@@ -87,7 +111,7 @@ function render(b) {
         </div>
         <button class="btn btn-solid" id="bfRefresh" type="button">Refresh</button>
       </div>
-      <div class="bf-status" id="bfStatus"></div>
+      <div class="bf-status" id="bfStatus">${statusNote}</div>
     </div>
     ${section("Needs you today", top)}
     ${section("Today's schedule", sched)}
@@ -100,7 +124,50 @@ function render(b) {
   wire();
 }
 
+async function markDone(title) {
+  const item = (latest?.top || []).find((t) => t.title === title);
+  if (!item) return;
+  const entry = {
+    title: item.title,
+    why: item.why || "",
+    where: item.where || "",
+    clearedAt: new Date().toISOString()
+  };
+  // Show it gone straight away.
+  cleared = cleared.concat(entry);
+  undoItem = entry;
+  statusNote = `Cleared. <button class="bf-undo" id="bfUndo" type="button">Undo</button>`;
+  render(latest);
+  try {
+    await setDoc(CLEARED_DOC(), { items: arrayUnion(entry) }, { merge: true });
+  } catch (err) {
+    cleared = cleared.filter((c) => c !== entry);
+    undoItem = null;
+    statusNote = `Couldn't save that: ${esc(err.message)}`;
+    render(latest);
+  }
+}
+
+async function undoDone() {
+  const entry = undoItem;
+  if (!entry) return;
+  undoItem = null;
+  cleared = cleared.filter((c) => !(c.title === entry.title && c.clearedAt === entry.clearedAt));
+  statusNote = "";
+  render(latest);
+  try {
+    await updateDoc(CLEARED_DOC(), { items: arrayRemove(entry) });
+  } catch (err) {
+    statusNote = `Couldn't undo that: ${esc(err.message)}`;
+    render(latest);
+  }
+}
+
 function wire() {
+  root.querySelectorAll("[data-done]").forEach((b) =>
+    b.addEventListener("click", () => { b.disabled = true; markDone(b.getAttribute("data-done")); }));
+  document.getElementById("bfUndo")?.addEventListener("click", undoDone);
+
   const btn = document.getElementById("bfRefresh");
   const status = document.getElementById("bfStatus");
   if (!btn) return;
@@ -108,6 +175,8 @@ function wire() {
     const user = auth.currentUser;
     if (!user) { status.textContent = "Sign in first."; return; }
     btn.disabled = true;
+    statusNote = "";
+    undoItem = null;
     status.textContent = "Ivy is checking everything. This takes about a minute.";
     try {
       const token = await user.getIdToken();
@@ -132,11 +201,19 @@ if (root) {
   onAuthStateChanged(auth, (user) => {
     if (!user) return;
     onSnapshot(
-      doc(db, "settings", "briefing"),
-      (snap) => render(snap.exists() ? snap.data() : null),
+      BRIEF_DOC(),
+      (snap) => { latest = snap.exists() ? snap.data() : null; render(latest); },
       (err) => {
         root.innerHTML = `<div class="card"><div class="bf-empty">Couldn't load the briefing: ${esc(err.message)}</div></div>`;
       }
+    );
+    onSnapshot(
+      CLEARED_DOC(),
+      (snap) => {
+        cleared = (snap.exists() && Array.isArray(snap.data().items)) ? snap.data().items : [];
+        if (latest) render(latest);
+      },
+      () => { /* no cleared list yet is fine */ }
     );
   });
 }
