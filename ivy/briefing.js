@@ -97,7 +97,8 @@ async function fromWebsite() {
     return {
       client: j.clientName || "",
       service: j.serviceLabel || j.serviceType || "",
-      summary: String(j.summary || "").slice(0, 160)
+      summary: String(j.summary || "").slice(0, 160),
+      created: toMillis(j.createdAt) ? new Date(toMillis(j.createdAt)).toISOString() : ""
     };
   });
 
@@ -199,6 +200,30 @@ function deadlines(knowledge, now) {
     .map((d) => ({ date: d.date, what: d.what, daysLeft: d.daysLeft }));
 }
 
+/* ------------------------------------------------------------------
+   What Richelle already marked Done on the dashboard
+   ------------------------------------------------------------------ */
+
+const CLEARED_DOC = db.collection("settings").doc("briefingCleared");
+const CLEARED_DAYS = 30;
+
+async function loadCleared() {
+  const snap = await CLEARED_DOC.get();
+  const items = snap.exists && Array.isArray(snap.data().items) ? snap.data().items : [];
+  const cutoff = Date.now() - CLEARED_DAYS * 86400000;
+  return items.filter((c) => Date.parse(c.clearedAt) > cutoff);
+}
+
+const sameTitle = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+/** Belt and braces: drop anything whose title she already cleared this week. */
+function dropCleared(brief, cleared) {
+  const weekAgo = Date.now() - 7 * 86400000;
+  const recent = cleared.filter((c) => Date.parse(c.clearedAt) > weekAgo);
+  brief.top = (brief.top || []).filter((t) => !recent.some((c) => sameTitle(c.title, t.title)));
+  return brief;
+}
+
 async function attempt(name, fn, ready = true, notReadyDetail = "not connected yet") {
   if (!ready) return { name, ok: false, detail: notReadyDetail, data: null };
   try {
@@ -219,13 +244,19 @@ export async function gather(now = new Date()) {
     attempt("Square", () => fromSquare(now), squareConfigured())
   ]);
 
+  const cleared = await loadCleared().catch((err) => {
+    console.error("[ivy] briefing could not read the cleared list:", err.message);
+    return [];
+  });
+
   const facts = {
     today: new Date(now).toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", year: "numeric" }),
-    upcomingDeadlines: deadlines(knowledge, now)
+    upcomingDeadlines: deadlines(knowledge, now),
+    alreadyHandledByRichelle: cleared
   };
   for (const r of results) if (r.ok) facts[r.name] = r.data;
   const sources = results.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail }));
-  return { facts, sources };
+  return { facts, sources, cleared };
 }
 
 /* ------------------------------------------------------------------
@@ -297,6 +328,15 @@ const SYSTEM = [
   "- Booking deadlines within a few days, framed as what to post or push today.",
   "- Anything on today's calendar that needs preparing.",
   "Leave out promotions, newsletters and routine automatic notices. A Square 'payment received' is good news, not a task.",
+  "",
+  "Things Richelle already handled:",
+  "- 'alreadyHandledByRichelle' lists items she marked Done, each with the time she cleared it. Treat them as handled.",
+  "- Never put the same thing back in 'top', 'waiting_on_others' or the sms, even if a source still shows it,",
+  "  and even if you would word it differently. Match by person and topic, not exact words.",
+  "- This covers the parts of a grouped item too: if she cleared 'Review 6 unassigned jobs' naming those clients,",
+  "  those clients' jobs are handled.",
+  "- Only raise it again if something clearly new happened after the clearedAt time, such as a new call, text,",
+  "  email, intake or job from that person dated after it. Then say what is new.",
   "",
   "Business facts that change how you read things:",
   "- Clients are invoiced through Square. The subcontractor Maggie (Clean Fast House Cleaning) is paid through Square",
@@ -403,7 +443,7 @@ const LATEST_DOC = db.collection("settings").doc("briefing");
  * Returns the briefing plus the text to send. Sending is the caller's job.
  */
 export async function runBriefing({ trigger = "schedule", now = new Date() } = {}) {
-  const { facts, sources } = await gather(now);
+  const { facts, sources, cleared } = await gather(now);
 
   let brief;
   let writer = "claude";
@@ -415,6 +455,7 @@ export async function runBriefing({ trigger = "schedule", now = new Date() } = {
     writer = "plain";
     brief.fyi.push(`Ivy wrote this one plainly because Claude was unreachable: ${String(err.message).slice(0, 120)}`);
   }
+  brief = dropCleared(brief, cleared);
 
   const missing = sources.filter((x) => !x.ok).map((x) => x.name);
   let sms = brief.sms || brief.headline;
