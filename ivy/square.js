@@ -177,6 +177,52 @@ export async function openInvoices(todayIso) {
 }
 
 /**
+ * Every invoice from the last few months, any status, for the Payments tab.
+ * Amounts come back in cents so the dashboard can add them up.
+ */
+export async function recentInvoices(days = 120) {
+  const locs = await locations();
+  const cutoff = new Date(Date.now() - days * 86400000).toISOString();
+  const out = [];
+  let cursor = "";
+  do {
+    const data = await sq("/invoices/search", {
+      method: "POST",
+      body: {
+        query: {
+          filter: { location_ids: locs.map((l) => l.id) },
+          sort: { field: "INVOICE_SORT_DATE", order: "DESC" }
+        },
+        limit: 100,
+        ...(cursor ? { cursor } : {})
+      }
+    });
+    let older = false;
+    for (const inv of data.invoices || []) {
+      if ((inv.created_at || "") < cutoff) { older = true; continue; }
+      const r = inv.primary_recipient || {};
+      const req = (inv.payment_requests || [])[0] || {};
+      out.push({
+        id: inv.id,
+        number: inv.invoice_number || "",
+        status: inv.status || "",
+        client: [r.given_name, r.family_name].filter(Boolean).join(" ") || r.company_name || r.email_address || "",
+        email: r.email_address || "",
+        title: inv.title || "",
+        amountCents: (req.computed_amount_money && req.computed_amount_money.amount) || 0,
+        paidCents: (req.total_completed_amount_money && req.total_completed_amount_money.amount) || 0,
+        due: req.due_date || "",
+        created: inv.created_at || "",
+        updated: inv.updated_at || "",
+        link: inv.public_url || ""
+      });
+    }
+    cursor = older ? "" : (data.cursor || "");
+  } while (cursor && out.length < 400);
+  return out;
+}
+
+/**
  * Every invoice for one client, for their portal. Found by the email they
  * sign in with (and their phone, when their profile has one), since that is
  * how Square knows them. Drafts are left out: a client never sees an invoice

@@ -690,7 +690,7 @@ async function invoiceRun(now, notifyOwner, log) {
   }
 }
 
-async function sendInvoices(list) {
+export async function sendInvoices(list) {
   if (!squareConfigured()) return "Square isn't connected, so no invoices went out.";
   const done = [];
   const failed = [];

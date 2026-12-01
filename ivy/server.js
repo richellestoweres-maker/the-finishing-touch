@@ -25,6 +25,8 @@
 //   /calendar/*             the dashboard's Calendar tab and answers to client
 //                           scheduling requests (owner), plus the client's
 //                           pick of an offered time (signed in client)
+//   /payments/*             the dashboard's Payments tab: Square invoices, and
+//                           finished jobs to send, hold or release (owner)
 //   /inbox/*                the dashboard's Messages tab: every conversation,
 //                           Richelle's own replies and Ivy's waiting drafts
 //                           (needs a signed in owner account)
@@ -68,6 +70,7 @@ import { squareCheck } from "./square.js";
 import { registerPortal, signedInUser } from "./portal.js";
 import { registerInbox } from "./inbox.js";
 import { registerCalendar } from "./calendar.js";
+import { registerPayments } from "./payments.js";
 import { registerPipeline, handleMarkupCommand, handleInvoiceCommand } from "./pipeline.js";
 import { db, FieldValue } from "./store.js";
 import {
@@ -1334,6 +1337,7 @@ app.get("/google/callback", async (req, res) => {
 registerPortal(app, { notifyOwner });
 registerInbox(app, { signedInOwner, sendDraft, origins: DASHBOARD_ORIGINS });
 registerCalendar(app, { signedInOwner, signedInUser, origins: DASHBOARD_ORIGINS, notifyOwner });
+registerPayments(app, { signedInOwner, origins: DASHBOARD_ORIGINS });
 registerPipeline(app, { notifyOwner, taskKey: TASK_KEY, signedInUser, signedInOwner });
 
 /* ==================================================================
